@@ -1,0 +1,293 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="space-y-8">
+  <!-- Header -->
+  <div class="text-center">
+    <h2 class="text-3xl font-bold text-gray-900 mb-4">AI-Powered Skin Cancer Image Analysis</h2>
+    <p class="text-lg text-gray-600 max-w-2xl mx-auto">
+      The system first checks whether the uploaded image is <strong>cancer-related</strong> (a close-up human skin lesion photo suitable for skin cancer analysis). If not, analysis is skipped.
+    </p>
+  </div>
+
+  <!-- Upload -->
+  <div class="bg-white rounded-lg shadow-md p-6">
+    <div class="max-w-md mx-auto">
+      <div class="mb-4 bg-amber-50 border border-amber-200 rounded-md p-3 text-sm text-amber-800">
+        Tip: Provide a clear, close-up photo of a human skin lesion (clinical or dermoscopic).
+      </div>
+
+      <div class="mb-6">
+        <label class="block text-sm font-medium text-gray-700 mb-2">Upload Image</label>
+        <div class="mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-gray-300 border-dashed rounded-md hover:border-primary transition-colors" id="dropZone">
+          <div class="space-y-1 text-center">
+            <svg class="mx-auto h-12 w-12 text-gray-400" stroke="currentColor" fill="none" viewBox="0 0 48 48">
+              <path d="M28 8H12a4 4 0 00-4 4v20m32-12v8m0 0v8a4 4 0 01-4 4H12a4 4 0 01-4-4v-4m32-4l-3.172-3.172a4 4 0 00-5.656 0L28 28M8 32l9.172-9.172a4 4 0 015.656 0L28 28m0 0l4 4m4-24h8m-4-4v8m-12 4h.02" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <div class="flex text-sm text-gray-600">
+              <label for="file-upload" class="relative cursor-pointer bg-white rounded-md font-medium text-primary hover:text-primary/80 focus-within:outline-none">
+                <span>Upload a file</span>
+                <input id="file-upload" name="file-upload" type="file" class="sr-only" accept="image/*">
+              </label>
+              <p class="pl-1">or drag and drop</p>
+            </div>
+            <p class="text-xs text-gray-500">PNG, JPG, GIF, WEBP (≤16MB). HEIC supported if server is configured.</p>
+          </div>
+        </div>
+      </div>
+
+      <button id="analyzeBtn" class="w-full bg-primary text-white py-2 px-4 rounded-md hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+        <span id="btnText">Select an image to analyze</span>
+        <div id="btnSpinner" class="hidden inline-block ml-2">
+          <svg class="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+          </svg>
+        </div>
+      </button>
+    </div>
+  </div>
+
+  <!-- Results -->
+  <div id="resultsSection" class="hidden space-y-6">
+    <!-- Cancer-Relevance Screening Banner -->
+    <div id="screeningCard" class="hidden bg-amber-50 border border-amber-200 rounded-lg p-4">
+      <h3 class="text-lg font-semibold text-amber-900 mb-2">Cancer-Relevance Screening</h3>
+      <p class="text-amber-800" id="screeningText"></p>
+    </div>
+
+    <!-- Image Display -->
+    <div class="bg-white rounded-lg shadow-md p-6">
+      <h3 class="text-lg font-semibold text-gray-900 mb-4">Uploaded Image</h3>
+      <div class="flex justify-center">
+        <img id="uploadedImage" class="max-w-xs rounded-lg shadow-md" alt="Uploaded">
+      </div>
+    </div>
+
+    <!-- CNN Prediction -->
+    <div id="cnnCard" class="bg-white rounded-lg shadow-md p-6">
+      <h3 class="text-lg font-semibold text-gray-900 mb-4">🤖 CNN Model Prediction</h3>
+      <div id="predictionContent" class="space-y-4"></div>
+    </div>
+
+    <!-- Gemini Analysis -->
+    <div id="geminiCard" class="bg-white rounded-lg shadow-md p-6">
+      <h3 class="text-lg font-semibold text-gray-900 mb-4">🧠 AI Analysis (Gemini)</h3>
+      <div id="geminiContent" class="prose max-w-none"></div>
+    </div>
+  </div>
+
+  <!-- Error -->
+  <div id="errorSection" class="hidden bg-red-50 border border-red-200 rounded-lg p-4">
+    <div class="flex">
+      <div class="flex-shrink-0">
+        <svg class="h-5 w-5 text-red-400" fill="currentColor" viewBox="0 0 20 20">
+          <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clip-rule="evenodd"></path>
+        </svg>
+      </div>
+      <div class="ml-3">
+        <h3 class="text-sm font-medium text-red-800">Error</h3>
+        <div class="mt-2 text-sm text-red-700" id="errorMessage"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let selectedFile = null;
+
+const fileInput = document.getElementById('file-upload');
+const dropZone = document.getElementById('dropZone');
+const analyzeBtn = document.getElementById('analyzeBtn');
+const btnText = document.getElementById('btnText');
+const btnSpinner = document.getElementById('btnSpinner');
+
+fileInput.addEventListener('change', handleFileSelect);
+dropZone.addEventListener('dragover', handleDragOver);
+dropZone.addEventListener('drop', handleDrop);
+analyzeBtn.addEventListener('click', analyzeImage);
+
+function handleFileSelect(e) {
+  const file = e.target.files[0];
+  if (file) { selectedFile = file; updateUI(); }
+}
+function handleDragOver(e) { e.preventDefault(); dropZone.classList.add('border-primary'); }
+function handleDrop(e) {
+  e.preventDefault();
+  dropZone.classList.remove('border-primary');
+  const files = e.dataTransfer.files;
+  if (files.length > 0) {
+    selectedFile = files[0];
+    fileInput.files = files;
+    updateUI();
+  }
+}
+function updateUI() {
+  if (selectedFile) {
+    btnText.textContent = `Analyze ${selectedFile.name}`;
+    analyzeBtn.disabled = false;
+    analyzeBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+  }
+}
+
+async function analyzeImage() {
+  if (!selectedFile) return;
+
+  btnText.textContent = 'Analyzing...';
+  btnSpinner.classList.remove('hidden');
+  analyzeBtn.disabled = true;
+
+  document.getElementById('resultsSection').classList.add('hidden');
+  document.getElementById('errorSection').classList.add('hidden');
+
+  const formData = new FormData();
+  formData.append('file', selectedFile);
+
+  try {
+    const response = await fetch('/upload', { method: 'POST', body: formData });
+    if (!response.ok) {
+      const text = await response.text();
+      throw new Error(`HTTP ${response.status} — ${text.slice(0, 200)}`);
+    }
+    const result = await response.json();
+    if (!result || typeof result !== 'object') throw new Error('Bad JSON response from server');
+
+    if (result.success) {
+      displayResults(result);
+    } else {
+      displayError(result.error || 'Unknown error');
+    }
+  } catch (error) {
+    displayError('Network error: ' + error.message);
+  } finally {
+    btnText.textContent = selectedFile ? `Analyze ${selectedFile.name}` : 'Select an image to analyze';
+    btnSpinner.classList.add('hidden');
+    analyzeBtn.disabled = !selectedFile;
+  }
+}
+
+function displayResults(result) {
+  document.getElementById('uploadedImage').src = `data:image/jpeg;base64,${result.image}`;
+
+  const screeningCard = document.getElementById('screeningCard');
+  const screeningText = document.getElementById('screeningText');
+  const isCancerRelated = !!result.is_cancer_related;
+  const screening = result.screening || {};
+
+  if (!isCancerRelated) {
+    screeningCard.classList.remove('hidden');
+    screeningText.innerHTML = `
+      This image is <strong>not cancer-related</strong> for skin cancer analysis.
+      <span class="block text-sm mt-1">
+        Reason: ${screening.reason || 'Not cancer-related'}${Number.isFinite(screening.confidence) ? ` (confidence ${(Number(screening.confidence) * 100).toFixed(1)}%)` : ''}
+      </span>
+    `;
+  } else {
+    screeningCard.classList.add('hidden');
+  }
+
+  const cnnCard = document.getElementById('cnnCard');
+  const geminiCard = document.getElementById('geminiCard');
+
+  if (!isCancerRelated) {
+    cnnCard.classList.add('hidden');
+    geminiCard.classList.add('hidden');
+  } else {
+    cnnCard.classList.remove('hidden');
+    geminiCard.classList.remove('hidden');
+  }
+
+  const predictionContent = document.getElementById('predictionContent');
+  const prediction = result.prediction || {};
+  const predictedLabel = isCancerRelated ? (prediction.predicted_class || 'N/A') : 'Not applicable';
+  const conf = Number(prediction.confidence || 0);
+  const barWidth = Math.max(0, Math.min(100, conf * 100));
+
+  predictionContent.innerHTML = `
+    <div class="bg-gray-50 rounded-lg p-4">
+      <div class="flex items-center justify-between mb-3">
+        <span class="text-sm font-medium text-gray-700">Predicted Class:</span>
+        <span class="text-lg font-bold text-primary">${predictedLabel}</span>
+      </div>
+      <div class="flex items-center justify-between mb-4">
+        <span class="text-sm font-medium text-gray-700">Confidence:</span>
+        <span class="text-lg font-bold ${conf > 0.7 ? 'text-green-600' : conf > 0.5 ? 'text-yellow-600' : 'text-red-600'}">
+          ${(barWidth).toFixed(1)}%
+        </span>
+      </div>
+      <div class="w-full bg-gray-200 rounded-full h-2">
+        <div class="bg-primary h-2 rounded-full transition-all duration-500" style="width: ${barWidth}%"></div>
+      </div>
+    </div>
+
+    <div class="mt-4">
+      <h4 class="text-sm font-medium text-gray-700 mb-2">All Class Probabilities:</h4>
+      <div class="space-y-2">
+        ${Object.entries(prediction.class_probabilities || {})
+          .sort(([,a], [,b]) => b - a)
+          .map(([className, prob]) => `
+            <div class="flex justify-between items-center text-sm">
+              <span class="text-gray-600">${className}</span>
+              <span class="font-medium">${(Number(prob) * 100).toFixed(1)}%</span>
+            </div>
+          `).join('')}
+      </div>
+    </div>
+  `;
+
+  const geminiContent = document.getElementById('geminiContent');
+  const analysisObj = result.gemini_analysis || { success: false, analysis: null, error: 'No analysis' };
+
+  if (analysisObj.success && analysisObj.analysis) {
+    let formatted = analysisObj.analysis
+      .replace(/\*\*(.*?)\*\*/g, '<strong class="font-semibold text-gray-900">$1</strong>')
+      .replace(/\*(.*?)\*/g, '<em class="italic">$1</em>')
+      .replace(/^\*\s+(.+)$/gm, '<li class="ml-4">$1</li>')
+      .replace(/^\d+\.\s+(.+)$/gm, '<li class="ml-4 list-decimal">$1</li>')
+      .replace(/^###\s+(.+)$/gm, '<h4 class="text-lg font-semibold text-gray-900 mt-6 mb-3">$1</h4>')
+      .replace(/^\*\*(\d+\..+?)\*\*$/gm, '<h3 class="text-xl font-bold text-gray-900 mt-8 mb-4 border-b border-gray-200 pb-2">$1</h3>')
+      .replace(/\n\n/g, '</p><p class="mb-4">')
+      .replace(/^(.+)$/gm, '<p class="mb-4">$1</p>')
+      .replace(/<p class="mb-4"><\/p>/g, '')
+      .replace(/<p class="mb-4">(<li.*?<\/li>)<\/p>/g, '$1')
+      .replace(/(<li.*?<\/li>)(\s*<li.*?<\/li>)*/g, m => '<ul class="list-disc ml-6 mb-4 space-y-1">' + m + '</ul>')
+      .replace(/<p class="mb-4">(<h[3-4].*?<\/h[3-4]>)<\/p>/g, '$1')
+      .replace(/<p class="mb-4">(<ul.*?<\/ul>)<\/p>/g, '$1');
+
+    geminiContent.innerHTML = `
+      <div class="prose prose-gray max-w-none">
+        <div class="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-lg p-6 mb-6">
+          <div class="flex items-center mb-3">
+            <div class="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center mr-3">
+              <svg class="w-4 h-4 text-white" fill="currentColor" viewBox="0 0 20 20">
+                <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clip-rule="evenodd"></path>
+              </svg>
+            </div>
+            <h4 class="text-lg font-semibold text-blue-900">Medical Disclaimer</h4>
+          </div>
+          <p class="text-blue-800 text-sm leading-relaxed">
+            Educational content only; not medical advice. Consult qualified professionals for diagnosis and treatment.
+          </p>
+        </div>
+        <div class="text-gray-700 leading-relaxed space-y-4">
+          ${formatted}
+        </div>
+      </div>
+    `;
+  } else {
+    geminiContent.innerHTML = `
+      <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+        <p class="text-yellow-800">Gemini analysis unavailable: ${analysisObj.error || 'No analysis available'}</p>
+      </div>
+    `;
+  }
+
+  document.getElementById('resultsSection').classList.remove('hidden');
+}
+
+function displayError(error) {
+  document.getElementById('errorMessage').textContent = error;
+  document.getElementById('errorSection').classList.remove('hidden');
+}
+</script>
+{% endblock %}
